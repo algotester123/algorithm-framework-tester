@@ -1,0 +1,37 @@
+FULL VETTING PIPELINE -- 52-week-high veto candidate on the demo strategy
+(reproducible: python examples/vet_a_filter.py)
+
+CANDIDATE: veto any pick trading within 2% of its 52-week high
+======================================================================
+[1] look-ahead audit ......... no look-ahead detected on sampled dates
+[2] backtest vs base:
+variant            span      CAGR  Sharpe  Sortino   maxDD  Calmar    vol  worstMo
+----------------------------------------------------------------------------------
+base               FULL      8.7%    0.65     0.85  -23.2%    0.38  14.6%   -10.2%
+base               IS        7.6%    0.54     0.72  -23.2%    0.33  15.6%    -9.2%
+base               OOS      10.0%    0.78     1.00  -21.1%    0.47  13.4%   -10.2%
+
+candidate          FULL      4.3%    0.45     0.56  -25.5%    0.17  10.6%    -9.2%
+candidate          IS        5.7%    0.53     0.66  -19.2%    0.30  11.7%    -9.2%
+candidate          OOS       2.9%    0.36     0.44  -21.3%    0.14   9.4%    -5.8%
+
+[3] matched-exposure control built (k=0.538 -- the candidate's average exposure,
+    held constantly with zero timing skill). The candidate must beat THIS, not base.
+variant            span      CAGR  Sharpe  Sortino   maxDD  Calmar    vol  worstMo
+----------------------------------------------------------------------------------
+candidate          FULL      4.3%    0.45     0.56  -25.5%    0.17  10.6%    -9.2%
+candidate          IS        5.7%    0.53     0.66  -19.2%    0.30  11.7%    -9.2%
+candidate          OOS       2.9%    0.36     0.44  -21.3%    0.14   9.4%    -5.8%
+
+matched twin       FULL      5.8%    0.75     1.00  -13.6%    0.43   7.9%    -5.7%
+matched twin       IS        5.3%    0.65     0.88  -12.7%    0.41   8.4%    -4.9%
+matched twin       OOS       6.4%    0.87     1.14  -13.6%    0.47   7.4%    -5.7%
+
+[4] block bootstrap of the Calmar delta (candidate - twin), per half:
+    IS: point -0.117  10-90% CI [-0.322, +0.038]  P(>0) 16%  -> indistinguishable from noise (CI spans zero)
+    OOS: point -0.329  10-90% CI [-0.704, -0.195]  P(>0) 0%  -> real NEGATIVE delta (confirmed harmful)
+[5] leave-GFC-out (IS): with -0.117 / without +0.125 -> edge survives without the window
+
+VERDICT: REJECTED
+The 'safer' filter did not survive contact with its own evidence. This is the
+normal outcome -- most ideas die here, which is exactly what the pipeline is for.

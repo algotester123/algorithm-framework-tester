@@ -1,0 +1,12 @@
+DEMO STRATEGY (generic textbook momentum) vs SPY, net 20 bps/side
+(reproducible: python examples/run_demo.py)
+
+variant            span      CAGR  Sharpe  Sortino   maxDD  Calmar    vol  worstMo
+----------------------------------------------------------------------------------
+demo strategy      FULL      8.7%    0.65     0.85  -23.2%    0.38  14.6%   -10.2%
+demo strategy      IS        7.6%    0.54     0.72  -23.2%    0.33  15.6%    -9.2%
+demo strategy      OOS      10.0%    0.78     1.00  -21.1%    0.47  13.4%   -10.2%
+
+SPY (buy&hold)     FULL     11.0%    0.63     0.77  -55.2%    0.20  19.6%   -16.5%
+SPY (buy&hold)     IS        6.9%    0.42     0.52  -55.2%    0.12  20.8%   -16.5%
+SPY (buy&hold)     OOS      15.4%    0.88     1.06  -33.7%    0.46  18.3%   -12.5%

@@ -1,0 +1,14 @@
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# local price cache is large and regenerates on first run
+data/prices.csv
+
+# OS noise
+Thumbs.db
+.DS_Store
+
+# packaging build artifacts
+backtest_lab.egg-info/
