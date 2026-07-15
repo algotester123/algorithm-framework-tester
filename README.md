@@ -63,12 +63,15 @@ The engine itself enforces a fourth, quieter honesty rule: strategies receive a
 date, entry costs are charged from day one, and leverage/shorts are rejected — so the easy ways
 to cheat are structurally unavailable.
 
-And the tester is itself tested: a property fuzzer throws randomized markets at the engine
-([`tests/test_fuzz_engine.py`](tests/test_fuzz_engine.py)), and a mutation test
-([`mutation_test.py`](mutation_test.py)) plants four realistic bugs in the engine — a cost sign
-flip, a free first trade, a one-day look-ahead, a disabled leverage guard — and requires the
-suite to catch every one. Current score: **4/4 killed**, including the look-ahead audit catching
-a corrupted version of the very engine it ships with.
+### Who tests the tester?
+
+The guardrails above judge strategies — but why trust the judge? A second layer tests the
+framework itself:
+
+| Layer-2 check | What it proves | Where |
+|---|---|---|
+| **Property fuzzer** — 40 randomized markets (random drifts, vols, crash days) × random strategies, run through the engine | Six invariants hold no matter the input: finite returns, weight/gross/turnover bounds, costs can only hurt, and every honest strategy passes the look-ahead audit | [`tests/test_fuzz_engine.py`](tests/test_fuzz_engine.py) (runs inside the 73-test suite and in CI) |
+| **Mutation test** — plant four realistic bugs in the engine, one at a time: a cost sign flip, a free first trade, a one-day look-ahead, a disabled leverage guard | The test suite catches every planted bug — a green suite that can't turn red proves nothing. Current score: **4/4 killed**, including the look-ahead audit catching a corrupted version of the very engine it ships with | [`mutation_test.py`](mutation_test.py) (runs in CI on every push) |
 
 ## Quickstart
 
