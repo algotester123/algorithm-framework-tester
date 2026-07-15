@@ -3,6 +3,20 @@
 Everything you need to test a strategy lives in seven small modules. This page documents the
 public functions; each section links the source file, which is short enough to read whole.
 
+## Installation
+
+```bash
+# full repo (examples, tests, case studies) — recommended
+git clone https://github.com/gulat70984-del/Algorithm-tester.git
+cd Algorithm-tester
+pip install -e .
+
+# or the library alone, straight from GitHub
+pip install git+https://github.com/gulat70984-del/Algorithm-tester.git
+```
+
+Python 3.10+. After install, `import backtest_lab` works from anywhere.
+
 Minimal end-to-end example:
 
 ```python

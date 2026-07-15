@@ -75,13 +75,22 @@ framework itself:
 
 ## Quickstart
 
-Requires Python 3.10+. Install:
+Requires Python 3.10+. Install (clone first — you'll want the examples and tests too):
 
 ```bash
 git clone https://github.com/gulat70984-del/Algorithm-tester.git
 cd Algorithm-tester
 pip install -r requirements.txt     # or: pip install -e .  (installs backtest_lab as a package)
 ```
+
+Or install the library alone, straight from GitHub, no clone needed:
+
+```bash
+pip install git+https://github.com/gulat70984-del/Algorithm-tester.git
+```
+
+(While this repository is private, the direct install requires GitHub authentication on your
+machine; after cloning, `pip install -e .` needs nothing extra.)
 
 Run everything:
 
