@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "backtest-lab"
-version = "1.0.0"
-description = "A framework for testing trading strategies honestly: look-ahead audits, matched-exposure controls, and bootstrap significance testing."
+version = "1.1.0"
+description = "A framework for testing trading strategies honestly: look-ahead audits, matched-exposure controls, bootstrap significance, and deflated-Sharpe multiple-testing correction."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -22,6 +22,9 @@ dev = ["pytest>=8.0"]
 
 [tool.setuptools]
 packages = ["backtest_lab"]
+
+[tool.setuptools.package-data]
+backtest_lab = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

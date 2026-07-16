@@ -1,0 +1,3 @@
+# Normalize line endings to LF for all text files (fixes cross-platform CRLF churn)
+* text=auto eol=lf
+*.png binary

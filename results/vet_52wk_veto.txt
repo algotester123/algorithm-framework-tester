@@ -3,7 +3,7 @@ FULL VETTING PIPELINE -- 52-week-high veto candidate on the demo strategy
 
 CANDIDATE: veto any pick trading within 2% of its 52-week high
 ======================================================================
-[1] look-ahead audit ......... no look-ahead detected on sampled dates
+[1] look-ahead audit ......... no look-ahead detected (2 of 5 sampled dates made a real decision)
 [2] backtest vs base:
 variant            span      CAGR  Sharpe  Sortino   maxDD  Calmar    vol  worstMo
 ----------------------------------------------------------------------------------

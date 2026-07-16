@@ -1,6 +1,6 @@
 # API reference — `backtest_lab`
 
-Everything you need to test a strategy lives in seven small modules. This page documents the
+Everything you need to test a strategy lives in eight small modules. This page documents the
 public functions; each section links the source file, which is short enough to read whole.
 
 ## Installation
@@ -136,6 +136,33 @@ The series with one window removed (e.g. mask the 2008 crisis).
 ### `leave_out_check(a, b, start, end, metric=calmar) -> dict`
 Does `a`'s edge over `b` survive with the window masked? A real mechanism should not live or
 die on one historical episode.
+
+---
+
+## `deflated_sharpe` — [source](../backtest_lab/deflated_sharpe.py)
+
+**Guardrail 4.** The multiple-testing correction the others miss: is a Sharpe still special once
+you account for how many variants were tried? All Sharpes are per-period (non-annualized).
+
+### `probabilistic_sharpe_ratio(returns, sr_benchmark=0.0) -> float`
+P(true Sharpe > `sr_benchmark`) given the observed Sharpe, track length, and skew/kurtosis
+(fat tails and negative skew lower confidence). `> 0.95` is the usual significance bar.
+
+### `deflated_sharpe_ratio(returns, n_trials, trial_sharpes=None) -> dict`
+PSR against a benchmark set to the *expected maximum* Sharpe that `n_trials` skill-less searches
+would produce by luck. Count `n_trials` honestly (every variant, not just the winner). Returns
+`dsr`, `sr0` (the deflated bar), `significant`, and a verdict. `trial_sharpes` (the per-period
+Sharpes of all trials) gives the exact deflation variance; omitted, a documented fallback is used.
+
+### `expected_max_sharpe(n_trials, sr_variance) -> float`
+The expected best per-period Sharpe from `n_trials` independent unskilled strategies.
+
+### `min_track_record_length(returns, sr_benchmark=0.0, prob=0.95) -> float`
+Minimum observations for the Sharpe to be significant at `prob`. If it exceeds `len(returns)`,
+the record is too short to trust. `inf` when the Sharpe is below the benchmark.
+
+Reference: Bailey & López de Prado, "The Deflated Sharpe Ratio," *J. of Portfolio Management*
+40(5), 2014 — https://papers.ssrn.com/sol3/papers.cfm?abstract_id=2460551.
 
 ---
 

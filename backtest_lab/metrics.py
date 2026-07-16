@@ -9,6 +9,7 @@ TRADING_DAYS = 252
 
 
 def cagr(returns: pd.Series) -> float:
+    """Compound annual growth rate. NaN on empty input; -1.0 (total loss) if capital goes <= 0."""
     if len(returns) == 0:
         return float("nan")
     cum = float((1.0 + returns).prod())
@@ -17,6 +18,7 @@ def cagr(returns: pd.Series) -> float:
 
 
 def sharpe(returns: pd.Series) -> float:
+    """Annualised Sharpe ratio (excess-return assumed already netted). 0.0 if zero/undefined vol."""
     sd = returns.std()
     if sd == 0 or np.isnan(sd):
         return 0.0
@@ -24,6 +26,7 @@ def sharpe(returns: pd.Series) -> float:
 
 
 def sortino(returns: pd.Series) -> float:
+    """Annualised Sortino ratio — Sharpe using downside deviation only. 0.0 if no/zero downside."""
     downside = returns[returns < 0]
     dsd = downside.std()
     if dsd == 0 or np.isnan(dsd):
@@ -32,20 +35,24 @@ def sortino(returns: pd.Series) -> float:
 
 
 def max_drawdown(returns: pd.Series) -> float:
+    """Worst peak-to-trough loss as a negative fraction (e.g. -0.25 for a 25% drawdown)."""
     cum = (1.0 + returns).cumprod()
     return float((cum / cum.cummax() - 1.0).min())
 
 
 def calmar(returns: pd.Series) -> float:
+    """CAGR / |max drawdown|. NaN when there is no drawdown (ratio undefined)."""
     dd = max_drawdown(returns)
     return cagr(returns) / abs(dd) if dd < 0 else float("nan")
 
 
 def ann_vol(returns: pd.Series) -> float:
+    """Annualised volatility (standard deviation of returns, scaled by sqrt(252))."""
     return float(returns.std() * np.sqrt(TRADING_DAYS))
 
 
 def worst_month(returns: pd.Series) -> float:
+    """Worst calendar-month total return. NaN on empty input."""
     monthly = (1.0 + returns).resample("ME").prod() - 1.0
     return float(monthly.min()) if len(monthly) else float("nan")
 

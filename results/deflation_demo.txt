@@ -1,0 +1,18 @@
+DEFLATED SHARPE RATIO demo (reproducible: python examples/deflation_demo.py)
+
+DEFLATED SHARPE RATIO -- does the demo strategy's Sharpe survive multiple testing?
+==========================================================================
+Probabilistic Sharpe PSR(0) -- is the raw Sharpe reliably positive?  0.9977
+Min track-record length for 95% confidence: 1652 obs (actual: 4912 obs)
+
+ trials searched   deflated bar SR0      DSR  verdict
+--------------------------------------------------------------------------
+               1             0.0000    0.998  survives
+              10             0.0227    0.897  NOT distinguishable from luck
+             100             0.0364    0.620  NOT distinguishable from luck
+            2016             0.0496    0.270  NOT distinguishable from luck
+
+Reading: on 1 trial the Sharpe looks real, but once you admit to searching ~2,016
+variants (as the research behind this project did), the same Sharpe no longer clears
+the bar of 'best of N coin-flips'. That is the multiple-testing correction the other
+guardrails cannot see -- and the reason this framework rejects almost everything.

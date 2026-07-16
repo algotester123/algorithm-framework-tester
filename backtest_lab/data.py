@@ -23,6 +23,8 @@ def load_prices(symbols: list[str], cache_path: str = "data/prices.csv",
     import yfinance as yf  # imported lazily: tests never need it
 
     raw = yf.download(symbols, period="max", auto_adjust=True, progress=False)["Close"]
+    if isinstance(raw, pd.Series):        # yfinance returns a 1-D Series for a single ticker
+        raw = raw.to_frame(symbols[0])
     raw = raw[[c for c in symbols if c in raw.columns]].dropna()
     if raw.empty:
         raise RuntimeError("download returned no data")

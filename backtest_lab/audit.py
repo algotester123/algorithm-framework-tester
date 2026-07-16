@@ -32,9 +32,12 @@ def audit_no_lookahead(prices: pd.DataFrame, strategy, start: str = "2007-01-01"
     picks = sorted(rng.choice(len(candidates), size=min(n_dates, len(candidates)),
                               replace=False))
     checked, failures = [], []
+    n_nonempty = 0                          # dates on which the strategy made a real (non-flat) decision
     for i in picks:
         d = candidates[i]
         w_clean = strategy(DataView(prices, d)) or {}
+        if w_clean:
+            n_nonempty += 1
         corrupted = prices.copy()
         future = corrupted.index >= d
         shock = 1.0 + rng.normal(0.0, noise, size=(int(future.sum()), corrupted.shape[1]))
@@ -46,10 +49,22 @@ def audit_no_lookahead(prices: pd.DataFrame, strategy, start: str = "2007-01-01"
         if not same:
             failures.append({"date": str(pd.Timestamp(d).date()),
                              "weights_clean": w_clean, "weights_corrupted": w_dirty})
+    # A pass is only meaningful if the strategy actually made a decision on at least one sampled
+    # date — otherwise `{} == {}` on every warm-up/all-cash date is a vacuous "pass" that never
+    # exercised the logic. Report it honestly and fail closed.
+    vacuous = n_nonempty == 0
+    passed = len(failures) == 0 and not vacuous
+    if vacuous:
+        verdict = ("INCONCLUSIVE — the strategy returned no positions on any sampled date; "
+                   "the audit never exercised a real decision (widen the window or n_dates)")
+    elif failures:
+        verdict = f"LOOK-AHEAD DETECTED on {len(failures)} of {len(checked)} dates"
+    else:
+        verdict = f"no look-ahead detected ({n_nonempty} of {len(checked)} sampled dates made a real decision)"
     return {
-        "passed": len(failures) == 0,
+        "passed": passed,
         "checked": checked,
+        "n_nonempty_checked": n_nonempty,
         "failures": failures,
-        "verdict": ("no look-ahead detected on sampled dates" if not failures
-                    else f"LOOK-AHEAD DETECTED on {len(failures)} of {len(checked)} dates"),
+        "verdict": verdict,
     }

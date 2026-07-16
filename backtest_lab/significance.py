@@ -16,6 +16,8 @@ edge vanished when 2008 was masked, and its out-of-sample edge reversed under re
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 
@@ -30,6 +32,19 @@ def block_bootstrap_delta(a: pd.Series, b: pd.Series, metric=M.calmar,
     ``a`` and ``b`` must be aligned daily return series of equal length (same dates).
     Returns a dict with the point delta, bootstrap mean, CI bounds, P(delta > 0), and a
     plain-english verdict: the delta only "holds up" if the CI excludes zero.
+
+    NaN handling: some metrics are undefined on some resamples — e.g. ``calmar`` is NaN for a
+    zero-drawdown block sequence. Such draws are DROPPED (not silently treated as 0), and if too
+    many are undefined the function returns an honest "undefined" verdict rather than fabricating
+    a confident-looking number. Fabricating a plausible verdict is the exact failure this whole
+    framework exists to catch.
+
+    Caveat on ``block_len`` with path-dependent metrics (calmar / max-drawdown): a drawdown that
+    unfolds over longer than one block cannot be reproduced by concatenating independent blocks,
+    so the bootstrapped distribution of such metrics is biased toward LESS extreme values and its
+    CI can be too narrow (over-confident). Treat calmar-based CIs as directional, and confirm a
+    verdict is stable across ``block_len`` (e.g. 21/42/63/126) before trusting it. Sharpe, being
+    path-independent, does not suffer this and is the safer default for a calibrated CI.
     """
     if len(a) != len(b):
         raise ValueError("series must be aligned and of equal length")
@@ -41,18 +56,29 @@ def block_bootstrap_delta(a: pd.Series, b: pd.Series, metric=M.calmar,
     for i in range(n_boot):
         starts = rng.integers(0, n, size=n_blocks)
         pos = np.concatenate([(np.arange(s, s + block_len) % n) for s in starts])[:n]
-        sa = pd.Series(av[pos])
-        sb = pd.Series(bv[pos])
-        deltas[i] = metric(sa) - metric(sb)
-    lo, hi = np.percentile(deltas, ci)
+        deltas[i] = metric(pd.Series(av[pos])) - metric(pd.Series(bv[pos]))
+    finite = deltas[np.isfinite(deltas)]
+    n_undef = int(n_boot - finite.size)
     point = metric(a) - metric(b)
+    # honest guard: if the metric is undefined on the point estimate or on most resamples, do
+    # not manufacture a CI/probability — say so.
+    if not math.isfinite(point) or finite.size < 0.5 * n_boot:
+        return {
+            "point_delta": float(point), "boot_mean": float("nan"),
+            "ci": (float("nan"), float("nan")), "ci_levels": ci,
+            "p_delta_gt_0": float("nan"), "excludes_zero": False, "n_undefined": n_undef,
+            "verdict": (f"UNDEFINED — the metric is undefined on {n_undef}/{n_boot} resamples "
+                        "(e.g. zero-drawdown series for calmar); result not interpretable"),
+        }
+    lo, hi = np.percentile(finite, ci)
     return {
         "point_delta": float(point),
-        "boot_mean": float(deltas.mean()),
+        "boot_mean": float(finite.mean()),
         "ci": (float(lo), float(hi)),
         "ci_levels": ci,
-        "p_delta_gt_0": float((deltas > 0).mean()),
+        "p_delta_gt_0": float((finite > 0).mean()),
         "excludes_zero": bool(lo > 0 or hi < 0),
+        "n_undefined": n_undef,
         "verdict": ("real POSITIVE delta (holds up under resampling)" if lo > 0
                     else "real NEGATIVE delta (confirmed harmful)" if hi < 0
                     else "indistinguishable from noise (CI spans zero)"),

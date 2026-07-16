@@ -10,6 +10,8 @@ Costs are charged on turnover: ``cost_per_side * sum(|weight change|)`` at every
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 
@@ -66,10 +68,17 @@ def run(prices: pd.DataFrame, strategy, start: str = "2007-01-01",
     ----------
     prices : wide DataFrame of adjusted closes (columns = symbols, rows = trading days).
     strategy : callable(view) -> dict[symbol, weight]; weights must be >= 0 and sum to <= 1.
+        Returning ``{}`` at a rebalance date means "go 100% flat" (all cash), NOT "hold the
+        previous weights" — an explicit empty decision resets the book.
     start : first rebalance on/after this date (history before it is signal warm-up).
     cost_per_side : proportional cost charged on every unit of turnover (0.0020 = 20 bps).
     cash : optional symbol that absorbs residual weight (e.g. a T-bill ETF). Must be a column
-           of ``prices``. If None, residual weight simply earns zero.
+           of ``prices``. If None, residual weight simply earns zero and is NOT traded.
+           NOTE: when set, the cash symbol is a *real, tradeable* instrument — rotating capital
+           into/out of it counts toward turnover and is charged ``cost_per_side`` like any leg
+           (a T-bill ETF really costs a spread to buy). So a de-risking move with ``cash`` set
+           shows more turnover than the same move with ``cash=None``; that is the modeled cost
+           of actually buying the cash sleeve, not a discrepancy.
     """
     if cash is not None and cash not in prices.columns:
         raise ValueError(f"cash symbol {cash!r} not in prices columns")
@@ -86,6 +95,12 @@ def run(prices: pd.DataFrame, strategy, start: str = "2007-01-01",
             bad = [s for s in w if s not in prices.columns]
             if bad:
                 raise ValueError(f"strategy returned unknown symbols {bad}")
+            # Reject NaN/inf FIRST: `NaN < -1e-12` and `NaN > 1` are both False, so a non-finite
+            # weight would slip past the range checks below and — via pandas' skipna — silently
+            # become a fake flat 0%-return curve instead of an error. Errors must never pass silently.
+            nonfinite = [s for s, v in w.items() if not math.isfinite(v)]
+            if nonfinite:
+                raise ValueError(f"strategy returned non-finite weight(s) for {nonfinite}")
             if any(v < -1e-12 for v in w.values()):
                 raise ValueError("strategy returned a negative weight (long-only engine)")
             total = float(sum(w.values()))
