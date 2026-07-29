@@ -39,10 +39,22 @@ class DataView:
         return self.prices.pct_change().fillna(0.0)
 
 
-def rebalance_dates(index: pd.DatetimeIndex, start: str | pd.Timestamp) -> list[pd.Timestamp]:
-    """First trading day of each month, on or after ``start``."""
-    first_of_month = ~pd.Index(pd.PeriodIndex(index, freq="M")).duplicated()
-    return [d for d in index[first_of_month] if d >= pd.Timestamp(start)]
+# Supported rebalance frequencies -> the pandas period alias used to bucket the calendar.
+# Rebalancing happens on the FIRST trading day of each bucket.
+FREQUENCIES = {"weekly": "W", "monthly": "M", "quarterly": "Q", "annual": "Y"}
+
+
+def rebalance_dates(index: pd.DatetimeIndex, start: str | pd.Timestamp,
+                    frequency: str = "monthly") -> list[pd.Timestamp]:
+    """First trading day of each period, on or after ``start``.
+
+    ``frequency`` is one of ``FREQUENCIES`` ("weekly", "monthly", "quarterly", "annual").
+    Defaults to monthly, which is the historical behaviour of this function.
+    """
+    if frequency not in FREQUENCIES:
+        raise ValueError(f"frequency must be one of {sorted(FREQUENCIES)}, got {frequency!r}")
+    first_of_period = ~pd.Index(pd.PeriodIndex(index, freq=FREQUENCIES[frequency])).duplicated()
+    return [d for d in index[first_of_period] if d >= pd.Timestamp(start)]
 
 
 class BacktestResult:
@@ -61,12 +73,17 @@ class BacktestResult:
 
 
 def run(prices: pd.DataFrame, strategy, start: str = "2007-01-01",
-        cost_per_side: float = 0.0020, cash: str | None = None) -> BacktestResult:
-    """Run ``strategy`` over ``prices`` with monthly rebalancing.
+        cost_per_side: float = 0.0020, cash: str | None = None,
+        frequency: str = "monthly") -> BacktestResult:
+    """Run ``strategy`` over ``prices``, rebalancing at the chosen ``frequency``.
 
     Parameters
     ----------
     prices : wide DataFrame of adjusted closes (columns = symbols, rows = trading days).
+    frequency : "weekly" | "monthly" | "quarterly" | "annual" (default "monthly").
+        The strategy is called on the first trading day of each period. Note that turnover
+        costs scale with rebalance count, so a weekly run of the same strategy is charged
+        roughly 4x the monthly cost — comparing frequencies is a real test, not a free knob.
     strategy : callable(view) -> dict[symbol, weight]; weights must be >= 0 and sum to <= 1.
         Returning ``{}`` at a rebalance date means "go 100% flat" (all cash), NOT "hold the
         previous weights" — an explicit empty decision resets the book.
@@ -84,7 +101,7 @@ def run(prices: pd.DataFrame, strategy, start: str = "2007-01-01",
         raise ValueError(f"cash symbol {cash!r} not in prices columns")
     idx = prices.index
     rets = prices.pct_change().fillna(0.0)
-    rebal = set(rebalance_dates(idx, start))
+    rebal = set(rebalance_dates(idx, start, frequency))
     risk_cols = [c for c in prices.columns if c != cash]
 
     weights = pd.DataFrame(0.0, index=idx, columns=list(prices.columns))
