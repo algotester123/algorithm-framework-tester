@@ -17,21 +17,44 @@ def cagr(returns: pd.Series) -> float:
     return cum ** (1.0 / years) - 1.0 if cum > 0 else -1.0
 
 
-def sharpe(returns: pd.Series) -> float:
-    """Annualised Sharpe ratio (excess-return assumed already netted). 0.0 if zero/undefined vol."""
-    sd = returns.std()
-    if sd == 0 or np.isnan(sd):
+def _excess(returns: pd.Series, risk_free) -> pd.Series:
+    """Convert raw returns to excess-of-risk-free returns.
+
+    ``risk_free`` is an ANNUALISED rate: either a scalar (constant) or a Series aligned to the
+    return index (time-varying short rate). It is de-annualised by TRADING_DAYS before
+    subtraction, so passing 0.05 means "5% per year", not 5% per day.
+    """
+    if risk_free is None:
+        return returns
+    if isinstance(risk_free, pd.Series):
+        rf = risk_free.reindex(returns.index)
+        if rf.isna().any():
+            raise ValueError("risk_free Series does not cover every return date")
+    else:
+        rf = float(risk_free)
+    return returns - (rf / TRADING_DAYS)
+
+
+def sharpe(returns: pd.Series, risk_free=0.0) -> float:
+    """Annualised Sharpe ratio of returns in excess of ``risk_free`` (annualised rate).
+
+    Defaults to 0.0 so existing results are unchanged. NaN when volatility is zero/undefined.
+    """
+    ex = _excess(returns, risk_free)
+    sd = ex.std()
+    if sd == 0 or np.isnan(sd):          # contract unchanged here; see the NaN-consistency PR
         return 0.0
-    return float(returns.mean() * TRADING_DAYS / (sd * np.sqrt(TRADING_DAYS)))
+    return float(ex.mean() * TRADING_DAYS / (sd * np.sqrt(TRADING_DAYS)))
 
 
-def sortino(returns: pd.Series) -> float:
-    """Annualised Sortino ratio — Sharpe using downside deviation only. 0.0 if no/zero downside."""
-    downside = returns[returns < 0]
+def sortino(returns: pd.Series, risk_free=0.0) -> float:
+    """Annualised Sortino ratio (downside deviation only) on excess returns."""
+    ex = _excess(returns, risk_free)
+    downside = ex[ex < 0]
     dsd = downside.std()
-    if dsd == 0 or np.isnan(dsd):
+    if dsd == 0 or np.isnan(dsd):        # contract unchanged here; see the NaN-consistency PR
         return 0.0
-    return float(returns.mean() * TRADING_DAYS / (dsd * np.sqrt(TRADING_DAYS)))
+    return float(ex.mean() * TRADING_DAYS / (dsd * np.sqrt(TRADING_DAYS)))
 
 
 def max_drawdown(returns: pd.Series) -> float:
@@ -57,12 +80,12 @@ def worst_month(returns: pd.Series) -> float:
     return float(monthly.min()) if len(monthly) else float("nan")
 
 
-def summarize(returns: pd.Series) -> dict:
+def summarize(returns: pd.Series, risk_free=0.0) -> dict:
     """The standard scorecard used across the framework."""
     return {
         "cagr": cagr(returns),
-        "sharpe": sharpe(returns),
-        "sortino": sortino(returns),
+        "sharpe": sharpe(returns, risk_free),
+        "sortino": sortino(returns, risk_free),
         "max_dd": max_drawdown(returns),
         "calmar": calmar(returns),
         "ann_vol": ann_vol(returns),
