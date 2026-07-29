@@ -30,8 +30,9 @@ def test_cagr_doubles_in_a_year():
     assert M.cagr(r) == pytest.approx(1.0, rel=1e-9)
 
 
-def test_sharpe_zero_vol_is_zero():
-    assert M.sharpe(_series([0.0] * 50)) == 0.0
+def test_sharpe_zero_vol_is_undefined():
+    import math
+    assert math.isnan(M.sharpe(_series([0.0] * 50)))
 
 
 def test_sharpe_sign_follows_mean():

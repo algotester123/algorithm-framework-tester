@@ -7,6 +7,11 @@ import pandas as pd
 
 TRADING_DAYS = 252
 
+# Volatility below this is treated as zero. Exact `sd == 0` is unsafe: pandas' std() of a
+# constant series returns floating-point residue (~1e-19, not 0.0), which slips past an
+# equality guard and yields a meaningless Sharpe on the order of 1e16.
+_VOL_FLOOR = 1e-12
+
 
 def cagr(returns: pd.Series) -> float:
     """Compound annual growth rate. NaN on empty input; -1.0 (total loss) if capital goes <= 0."""
@@ -18,19 +23,27 @@ def cagr(returns: pd.Series) -> float:
 
 
 def sharpe(returns: pd.Series) -> float:
-    """Annualised Sharpe ratio (excess-return assumed already netted). 0.0 if zero/undefined vol."""
+    """Annualised Sharpe ratio (excess-return assumed already netted).
+
+    Returns NaN when volatility is zero or undefined. NaN means "not computable"; 0.0 is a real
+    result (no reward per unit of risk) and the two must stay distinguishable downstream.
+    """
     sd = returns.std()
-    if sd == 0 or np.isnan(sd):
-        return 0.0
+    if not np.isfinite(sd) or sd <= _VOL_FLOOR:
+        return float("nan")
     return float(returns.mean() * TRADING_DAYS / (sd * np.sqrt(TRADING_DAYS)))
 
 
 def sortino(returns: pd.Series) -> float:
-    """Annualised Sortino ratio — Sharpe using downside deviation only. 0.0 if no/zero downside."""
+    """Annualised Sortino ratio — Sharpe using downside deviation only.
+
+    Returns NaN when there is no downside (or it is undefined) — see ``sharpe`` on why this is
+    NaN rather than 0.0.
+    """
     downside = returns[returns < 0]
     dsd = downside.std()
-    if dsd == 0 or np.isnan(dsd):
-        return 0.0
+    if not np.isfinite(dsd) or dsd <= _VOL_FLOOR:
+        return float("nan")
     return float(returns.mean() * TRADING_DAYS / (dsd * np.sqrt(TRADING_DAYS)))
 
 
@@ -86,13 +99,21 @@ def table(named_returns: dict[str, pd.Series],
     hdr = (f"{'variant':18} {'span':6} {'CAGR':>7} {'Sharpe':>7} {'Sortino':>8} "
            f"{'maxDD':>7} {'Calmar':>7} {'vol':>6} {'worstMo':>8}")
     lines = [hdr, "-" * len(hdr)]
+
+    def _pct(v, width):
+        """Render a fraction as a percentage, or 'n/a' when the metric is undefined."""
+        return f"{'n/a':>{width}}" if not np.isfinite(v) else f"{v*100:{width-1}.1f}%"
+
+    def _num(v, width):
+        return f"{'n/a':>{width}}" if not np.isfinite(v) else f"{v:{width}.2f}"
+
     for name, r in named_returns.items():
         for span_name, (a, b) in spans.items():
             x = r if a is None else span(r, a, b)
             m = summarize(x)
             lines.append(
-                f"{name:18} {span_name:6} {m['cagr']*100:6.1f}% {m['sharpe']:7.2f} "
-                f"{m['sortino']:8.2f} {m['max_dd']*100:6.1f}% {m['calmar']:7.2f} "
-                f"{m['ann_vol']*100:5.1f}% {m['worst_month']*100:7.1f}%")
+                f"{name:18} {span_name:6} {_pct(m['cagr'], 7)} {_num(m['sharpe'], 7)} "
+                f"{_num(m['sortino'], 8)} {_pct(m['max_dd'], 7)} {_num(m['calmar'], 7)} "
+                f"{_pct(m['ann_vol'], 6)} {_pct(m['worst_month'], 8)}")
         lines.append("")
     return "\n".join(lines)
