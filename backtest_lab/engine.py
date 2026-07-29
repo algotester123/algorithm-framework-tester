@@ -71,7 +71,14 @@ def run(prices: pd.DataFrame, strategy, start: str = "2007-01-01",
         Returning ``{}`` at a rebalance date means "go 100% flat" (all cash), NOT "hold the
         previous weights" — an explicit empty decision resets the book.
     start : first rebalance on/after this date (history before it is signal warm-up).
-    cost_per_side : proportional cost charged on every unit of turnover (0.0020 = 20 bps).
+    cost_per_side : proportional cost charged per unit of turnover. Either
+        * a scalar applied to every instrument (0.0020 = 20 bps), or
+        * a dict of per-symbol rates, e.g. ``{"SHY": 0.0001, "default": 0.002}``. A T-bill ETF
+          really does trade at a fraction of the spread of a thin commodity fund, and the
+          matched-exposure control compares books holding *different* instrument mixes — so a
+          single flat rate biases exactly the comparison that guardrail exists to make fair.
+          Symbols absent from the dict fall back to ``"default"``; if any symbol is traded and
+          no ``"default"`` is given, a KeyError is raised rather than silently charging zero.
     cash : optional symbol that absorbs residual weight (e.g. a T-bill ETF). Must be a column
            of ``prices``. If None, residual weight simply earns zero and is NOT traded.
            NOTE: when set, the cash symbol is a *real, tradeable* instrument — rotating capital
@@ -117,7 +124,23 @@ def run(prices: pd.DataFrame, strategy, start: str = "2007-01-01",
     rets = rets[mask]
     # shift(1) leaves the first row NaN; fill with 0 so the INITIAL entry is charged too —
     # a backtest that gets its first positions for free is quietly overstating returns.
-    turnover = (weights - weights.shift(1).fillna(0.0)).abs().sum(axis=1)
-    net = (weights * rets).sum(axis=1) - turnover * cost_per_side
+    dw = (weights - weights.shift(1).fillna(0.0)).abs()
+    turnover = dw.sum(axis=1)
+    if isinstance(cost_per_side, dict):
+        # Only symbols that are actually TRADED need a rate — a price column the strategy never
+        # touches costs nothing regardless. Checking every column would reject a perfectly valid
+        # config just because the price frame carries instruments the strategy ignores.
+        traded = [c for c in weights.columns if float(dw[c].sum()) > 0.0]
+        missing = [c for c in traded if c not in cost_per_side]
+        if missing and "default" not in cost_per_side:
+            raise KeyError(
+                f"cost_per_side has no rate for traded symbol(s) {missing} and no 'default' key "
+                "— refusing to charge zero silently")
+        rates = pd.Series({c: float(cost_per_side.get(c, cost_per_side.get("default", 0.0)))
+                           for c in weights.columns})
+        costs = (dw * rates).sum(axis=1)
+    else:
+        costs = turnover * float(cost_per_side)
+    net = (weights * rets).sum(axis=1) - costs
     gross = weights[risk_cols].sum(axis=1)
     return BacktestResult(net, weights, gross, turnover)
