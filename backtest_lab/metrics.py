@@ -7,6 +7,10 @@ import pandas as pd
 
 TRADING_DAYS = 252
 
+# Dispersion at or below this is treated as zero when it sits in a denominator. Exact `== 0` is
+# unsafe for floats: the std of a constant series is ~1e-19, not 0.0.
+_VOL_FLOOR = 1e-12
+
 
 def cagr(returns: pd.Series) -> float:
     """Compound annual growth rate. NaN on empty input; -1.0 (total loss) if capital goes <= 0."""
@@ -57,9 +61,76 @@ def worst_month(returns: pd.Series) -> float:
     return float(monthly.min()) if len(monthly) else float("nan")
 
 
-def summarize(returns: pd.Series) -> dict:
-    """The standard scorecard used across the framework."""
-    return {
+def _align(returns: pd.Series, benchmark: pd.Series) -> tuple[pd.Series, pd.Series]:
+    """Intersect two return series on their index. Raises if they do not overlap.
+
+    Silently reindex-and-fill would be the dangerous choice here: a misaligned benchmark would
+    produce confident-looking tracking error computed against zeros.
+    """
+    idx = returns.index.intersection(benchmark.index)
+    if len(idx) == 0:
+        raise ValueError("returns and benchmark share no dates — cannot compute a relative metric")
+    return returns.loc[idx], benchmark.loc[idx]
+
+
+def active_return(returns: pd.Series, benchmark: pd.Series) -> float:
+    """Annualised mean active (excess-over-benchmark) return."""
+    r, b = _align(returns, benchmark)
+    return float((r - b).mean() * TRADING_DAYS)
+
+
+def tracking_error(returns: pd.Series, benchmark: pd.Series) -> float:
+    """Annualised standard deviation of the active return series."""
+    r, b = _align(returns, benchmark)
+    return float((r - b).std() * np.sqrt(TRADING_DAYS))
+
+
+def information_ratio(returns: pd.Series, benchmark: pd.Series) -> float:
+    """Active return / tracking error — is the deviation from the benchmark earning its risk?
+
+    NaN when tracking error is ~zero (a strategy identical to its benchmark has no active bet,
+    so the ratio is undefined rather than infinite or zero).
+    """
+    te = tracking_error(returns, benchmark)
+    if not np.isfinite(te) or te <= _VOL_FLOOR:
+        return float("nan")
+    return active_return(returns, benchmark) / te
+
+
+def beta(returns: pd.Series, benchmark: pd.Series) -> float:
+    """Sensitivity to the benchmark: cov(r, b) / var(b). NaN if the benchmark never moves."""
+    r, b = _align(returns, benchmark)
+    var_b = float(b.var())
+    if not np.isfinite(var_b) or var_b <= _VOL_FLOOR ** 2:
+        return float("nan")
+    return float(r.cov(b) / var_b)
+
+
+def up_capture(returns: pd.Series, benchmark: pd.Series) -> float:
+    """Mean strategy return on benchmark-up days, divided by the mean benchmark up-day return."""
+    r, b = _align(returns, benchmark)
+    up = b > 0
+    if not up.any() or abs(float(b[up].mean())) <= _VOL_FLOOR:
+        return float("nan")
+    return float(r[up].mean() / b[up].mean())
+
+
+def down_capture(returns: pd.Series, benchmark: pd.Series) -> float:
+    """Mean strategy return on benchmark-down days, divided by the mean benchmark down-day return.
+
+    Below 1.0 means the strategy loses less than the benchmark when the benchmark falls — the
+    property a risk-reduction design is actually claiming.
+    """
+    r, b = _align(returns, benchmark)
+    dn = b < 0
+    if not dn.any() or abs(float(b[dn].mean())) <= _VOL_FLOOR:
+        return float("nan")
+    return float(r[dn].mean() / b[dn].mean())
+
+
+def summarize(returns: pd.Series, benchmark: pd.Series | None = None) -> dict:
+    """The standard scorecard. Pass ``benchmark`` to append benchmark-relative metrics."""
+    out = {
         "cagr": cagr(returns),
         "sharpe": sharpe(returns),
         "sortino": sortino(returns),
@@ -69,6 +140,16 @@ def summarize(returns: pd.Series) -> dict:
         "worst_month": worst_month(returns),
         "n_days": len(returns),
     }
+    if benchmark is not None:
+        out.update({
+            "active_return": active_return(returns, benchmark),
+            "tracking_error": tracking_error(returns, benchmark),
+            "information_ratio": information_ratio(returns, benchmark),
+            "beta": beta(returns, benchmark),
+            "up_capture": up_capture(returns, benchmark),
+            "down_capture": down_capture(returns, benchmark),
+        })
+    return out
 
 
 def span(returns: pd.Series, start: str, end: str) -> pd.Series:
